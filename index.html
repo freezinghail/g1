@@ -1,0 +1,782 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>G1 Practice Flashcards</title>
+    <style>
+        :root {
+            --primary: #4A90E2;
+            --correct: #2ECC71;
+            --incorrect: #E74C3C;
+            --bg: #F5F7FA;
+            --text: #333333;
+            --card-bg: #FFFFFF;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            padding: 20px;
+        }
+
+        .app-container {
+            width: 100%;
+            max-width: 600px;
+            text-align: center;
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+            font-weight: bold;
+        }
+
+        /* Flashcard 3D Flip Effects */
+        .flashcard-scene {
+            perspective: 1000px;
+            width: 100%;
+            height: 300px;
+            margin-bottom: 30px;
+        }
+
+        .flashcard {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            transition: transform 0.6s cubic-bezier(0.4, 0.2, 0.2, 1);
+            transform-style: preserve-3d;
+            cursor: pointer;
+        }
+
+        .flashcard.is-flipped {
+            transform: rotateY(180deg);
+        }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 30px;
+            box-sizing: border-box;
+            border-radius: 16px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+            background-color: var(--card-bg);
+            font-size: 1.4rem;
+            line-height: 1.4;
+        }
+
+        .card-front {
+            color: var(--text);
+            border-top: 6px solid var(--primary);
+        }
+
+        .card-back {
+            transform: rotateY(180deg);
+            background-color: #EBF5FF;
+            border-top: 6px solid var(--primary);
+            color: #1A365D;
+            font-size: 1.2rem;
+        }
+
+        /* Controls */
+        .controls {
+            display: flex;
+            justify-content: center;
+            gap: 15px;
+            min-height: 50px;
+        }
+
+        button {
+            padding: 12px 24px;
+            font-size: 1rem;
+            font-weight: bold;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.1s, opacity 0.2s;
+            color: white;
+        }
+
+        button:active {
+            transform: scale(0.95);
+        }
+
+        button:hover {
+            opacity: 0.9;
+        }
+
+        #flip-btn {
+            background-color: var(--primary);
+        }
+
+        .score-btns {
+            display: none; /* Hidden until card is flipped */
+            gap: 15px;
+        }
+
+        #correct-btn { background-color: var(--correct); }
+        #incorrect-btn { background-color: var(--incorrect); }
+
+        /* End Screen */
+        #end-screen {
+            display: none;
+            background: white;
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.1);
+        }
+
+        #end-screen h1 { margin-top: 0; }
+        
+        #restart-btn {
+            background-color: var(--primary);
+            margin-top: 20px;
+        }
+
+    </style>
+</head>
+<body>
+
+    <div class="app-container">
+        
+        <div id="study-area">
+            <div class="header">
+                <span id="progress">Card: 1 / ?</span>
+                <span id="score-display">Score: 0</span>
+            </div>
+
+            <div class="flashcard-scene" onclick="flipCard()">
+                <div class="flashcard" id="flashcard">
+                    <div class="card-face card-front" id="card-question">
+                        Question goes here
+                    </div>
+                    <div class="card-face card-back" id="card-answer">
+                        Answer goes here
+                    </div>
+                </div>
+            </div>
+
+            <div class="controls">
+                <button id="flip-btn" onclick="flipCard()">Show Answer</button>
+                <div class="score-btns" id="score-btns">
+                    <button id="incorrect-btn" onclick="recordAnswer(false)">Got it Wrong ✖</button>
+                    <button id="correct-btn" onclick="recordAnswer(true)">Got it Right ✔</button>
+                </div>
+            </div>
+        </div>
+
+        <div id="end-screen">
+            <h1>Study Session Complete!</h1>
+            <h2>Your Score: <span id="final-score">0</span> / <span id="total-questions">0</span></h2>
+            <p id="feedback-message"></p>
+            <button id="restart-btn" onclick="restartSession()">Restart Flashcards</button>
+        </div>
+
+    </div>
+
+    <script>
+        // Data imported from your uploaded CSV
+        const flashcardData = [
+            { q: "What can diminish your ability to operate a motor vehicle ?", a: "Illness, fatigue, prescription and over-the-counter drugs, stress and your mental or emotional state" },
+            { q: "How should you sit?", a: "sitting straight upright in the seat with your elbows slightly bent" },
+            { q: "When are you fined regarding seatbelts?", a: "For not wearing or not ensuring under 16 year old passengers are buckled" },
+            { q: "Penaltty for not ensuring seatbelt is worn ", a: "2 demerit  and at least 30 days of license suspension" },
+            { q: "Who can G1 Drivers only have as a passenger?", a: "Accompanying drivers with full G, 4 year of having it" },
+            { q: "Seat for passengers Infants who weigh less than 9 kilograms (20 lbs.) ", a: "rear-facing child car seat" },
+            { q: "Seat for Toddlers 9 to 18 kilograms (20 to 40 lbs.) ", a: "child car seat" },
+            { q: "under the age of eight and weigh 18 kilograms (40 lbs.) or more but less than 36 kilograms (80 lbs.), and who are less than 145 centimetres (4 feet, 9 inches) tall.", a: "Booster seats" },
+            { q: "when can a child stop using a booster seat?", a: "8 years old or 36 kg or145 cm or taller" },
+            { q: "How should a rear facing child seat rest?", a: "At a 45 degree angle" },
+            { q: "How strong should your headlights be in metres?", a: "150 metres in front and is strong enough to light up objects 110 metres away." },
+            { q: "Distance to see your rear red lights? ", a: "can be seen 150 metres away" },
+            { q: "Within what distance of an oncoming vehicle do you switch to low beam lights?", a: "within 150 metres of an oncoming vehicle." },
+            { q: "Within what distance of a vehicle infront of you do you switch to low beam lights?", a: "When you are less than 60 metres (unless passing)" },
+            { q: "When are headlights are required to be turned on?", a: "Between one-half hour before sunset and one-half hour after sunrise, and any other time of poor light conditions, such as fog, snow or rain" },
+            { q: "How often should you check your mirrors while driving?", a: "Every five seconds or so." },
+            { q: "How must you check your blind spots before a lane change?", a: "By turning your head to look over your shoulder." },
+            { q: "Why must you be especially careful when driving near large commercial vehicles?", a: "They typically have large blind spots to the sides and back." },
+            { q: "At what specific times of day is it extra difficult for drivers to adjust to changing light?", a: "At dusk and dawn." },
+            { q: "Where should you position your hands on the steering wheel according to the clock position?", a: "At nine o'clock and three o'clock." },
+            { q: "What are the two types of signals you should use to alert drivers before you stop, turn, or change lanes?", a: "Turn signals and brake lights." },
+            { q: "Is activating your turn signal alone enough before moving or changing lanes?", a: "No, you must also check that the way is clear before you act." },
+            { q: "If your vehicle's electronic turn signals and brake lights fail, what should you use?", a: "Hand and arm signals." },
+            { q: "How might a cyclist signal a right turn differently than a driver's traditional hand signal?", a: "By holding their right arm straight out." },
+            { q: "Unless you are turning left or passing another vehicle, which lane should you stay in?", a: "The right-hand lane (or keep to the right of the road)." },
+            { q: "When driving in bad weather, heavy traffic, or construction zones, what must you do regarding the speed limit?", a: "Drive below the maximum posted speed limit to ensure you can stop safely." },
+            { q: "What is the legal maximum speed limit in cities, towns, and villages where there are no posted signs?", a: "50 km/h." },
+            { q: "What is the legal maximum speed limit outside of cities, towns, and villages if there are no posted signs?", a: "80 km/h." },
+            { q: "Name three situations where you should never use cruise control.", a: "Adverse driving conditions (wet, icy, slippery roads), heavy traffic, or when feeling fatigued." },
+            { q: "What are the penalties if you are caught driving with a speed measuring warning device (radar detector)?", a: "You will be fined and accumulate demerit  (and the devices are illegal)." },
+            { q: "If a police officer is directing traffic and gives instructions that conflict with a traffic light or sign, what must you do?", a: "Follow the police officer's directions." },
+            { q: "When a police officer signals you to pull over, where should you stop and what should you do next?", a: "Pull over as far to the right as safely possible, come to a complete stop, stay in your vehicle, and wait." },
+            { q: "Which three documents must you surrender immediately upon a police officer's request?", a: "Your driver's licence, vehicle permit (or copy), and insurance." },
+            { q: "Under ideal driving conditions, what is the absolute minimum safe following distance behind another vehicle?", a: "At least two seconds." },
+            { q: "Name three specific situations where you must increase your following distance beyond the standard two-second rule.", a: "Bad weather, when following motorcycles or large trucks, or when carrying a heavy load." },
+            { q: "What is considered one of the most critical keys to pedestrian safety between a driver and a pedestrian?", a: "Making eye contact." },
+            { q: "Why should a driver never rely on a child's knowledge of traffic laws in school zones or residential areas?", a: "Children may not know the laws and often expect the unexpected, such as darting out from between parked cars." },
+            { q: "Why is it dangerous to pass a vehicle that has stopped at a crosswalk?", a: "The stopped vehicle is a major clue that a pedestrian may be crossing out of your line of sight." },
+            { q: "What must drivers and cyclists do when a school crossing guard or pedestrian is at a school crossing or crossover?", a: "They must stop and yield the entire roadway until everyone is safely on the sidewalk." },
+            { q: "Why do hybrid or electric vehicles require extra caution around visually impaired pedestrians?", a: "These vehicles are very quiet and make little to no discernible noise, which removes the audio cues blind pedestrians rely on." },
+            { q: "Statistically, why do more pedestrian collisions occur during left turns than right turns at signaled crosswalks?", a: "Both parties are looking elsewhere: drivers are focused on negotiating the intersection, while pedestrians are looking straight ahead." },
+            { q: "When there is no curb, where are slower bicycles and mopeds expected to ride on the road?", a: "About one metre from the edge of the road or parked cars, or as close as practical to the right-hand edge." },
+            { q: "Under Ontario law, what is the minimum safe distance a driver must maintain when passing a cyclist?", a: "A minimum distance of one metre, where practical." },
+            { q: "What are the penalties for failing to maintain the mandatory one-metre passing distance from a cyclist?", a: "You can receive a fine and two demerit  on your driving record." },
+            { q: "Why shouldn't you follow a cyclist too closely?", a: "Cyclists do not have brake lights to warn you when they are slowing down or stopping suddenly." },
+            { q: "How can you safely enter a bike lane (marked by a solid white line) to make a right-hand turn?", a: "Check your mirrors and blind spot, ensure the way is clear, enter the bike lane safely, and then execute the turn." },
+            { q: "What does a painted \"bike box\" with a bicycle symbol inside it mean for motorists at a red light?", a: "Motorists must stop behind the bike box for the traffic signal; you are not permitted to stop inside it." },
+            { q: "What does a \"sharrow\" symbol (two chevrons painted above a bicycle) indicate on a road lane?", a: "It indicates that the lane is explicitly shared by both vehicles and bicycles." },
+            { q: "Before opening your car door after parking on the side of a street, what must you do?", a: "Look behind you and check your mirrors and blind spots for passing cyclists." },
+            { q: "Why must you be highly cautious when turning left in front of an oncoming motorcycle that has its turn signal blinking?", a: "Many motorcycle turn signals do not automatically shut off, so the rider may have simply forgotten to switch it off." },
+            { q: "What simple rule determines if you are driving in a large commercial truck's blind spot?", a: "If you cannot see the driver’s face in their side-view mirror, the driver cannot see you." },
+            { q: "Why shouldn't you cut in closely in front of a large commercial truck right after passing it?", a: "Large trucks require a much longer distance to stop, and cutting them off severely reduces their required safe space cushion." },
+            { q: "Why is it dangerous to move into the open space on the right side of a large truck that is turning right?", a: "The truck has to swing wide to the left to clear the curb; if you enter that gap, your vehicle will be squeezed between the trailer and the curb." },
+            { q: "Why should you leave extra room when stopping directly behind a large commercial vehicle on a hill or intersection?", a: "When the truck driver releases the brakes, the vehicle may roll backward slightly before moving forward." },
+            { q: "What two environmental hazards can large commercial vehicles create for smaller cars passing them?", a: "Heavy air turbulence (affecting vehicle control) and a large amount of windshield spray (mud, snow, or debris)." },
+            { q: "What are the three types of indented bus stops (bus bays) found on municipal roads?", a: "Mid-block indented bays, indentations immediately before/after intersections, and bus-stop areas between two designated parking areas." },
+            { q: "What must you do if you are in the lane adjacent to a bus bay and the municipal bus signals left?", a: "You must allow the bus to safely re-enter traffic." },
+            { q: "What is the typical maximum speed of most tractors and combines on the road?", a: "40 km/h (and often less when towing implements)." },
+            { q: "Why is it difficult for a farm machinery operator to see vehicles approaching from behind?", a: "Farm machinery is often oversized, wide, or long, creating massive blind spots." },
+            { q: "Instead of using standard lanes or crossroads, where do farmers frequently turn directly into?", a: "Directly into farm fields." },
+            { q: "During which peak agricultural seasons is it highly common to encounter farm machinery on the road after dark?", a: "Peak planting and harvesting seasons." },
+            { q: "What specific safety sign must be displayed on the rear of all farm machinery driven on public roads?", a: "An orange and red slow-moving vehicle sign." },
+            { q: "What maximum speed does an orange and red slow-moving vehicle sign warn other drivers about?", a: "That the vehicle is travelling at 40 km/h or less." },
+            { q: "Where do horse-drawn vehicles primarily travel when driving on public roadways?", a: "On the shoulder of the roadway." },
+            { q: "When are horse-drawn vehicles legally permitted to straddle or fully enter a paved traffic lane?", a: "Where the road shoulders are too narrow or when no shoulder exists (such as on bridge crossings)." },
+            { q: "What two visual markers are horse-drawn buggies required or encouraged to use to increase night visibility?", a: "An orange and red slow-moving vehicle sign on the rear, and highly reflective tape on the side and rear." },
+            { q: "What action must you take if you are approaching a horse-drawn vehicle travelling in the opposite direction?", a: "Move to the far right side of your lane." },
+            { q: "Why must you give as much physical distance as possible when passing a horse-drawn vehicle?", a: "Passing too closely can scare or startle the horse, causing it to suddenly change direction on the road." },
+            { q: "What do flashing overhead amber lights on a school bus indicate to drivers?", a: "The bus is coming to a stop to pick up or drop off passengers; you must slow down and prepare to stop." },
+            { q: "If a school bus has its flashing overhead amber lights on, who must prepare to stop on a road with a median strip?", a: "Only vehicles approaching the bus from the rear." },
+            { q: "What two visual indicators tell you that you must come to a complete stop for a school bus?", a: "Flashing overhead red lights or an activated stop arm." },
+            { q: "If you are approaching a school bus from the rear with its red lights flashing, how far back must you stop?", a: "At least 20 meters away." },
+            { q: "If you are oncoming toward a school bus with flashing red lights on a road with a physical median strip, do you have to stop?", a: "No, only vehicles approaching from the rear of the bus must stop if a median strip separates the traffic." },
+            { q: "If you are oncoming toward a school bus with flashing red lights on a road without a median strip, do you have to stop?", a: "Yes, you must stop before reaching the bus." },
+            { q: "When are you legally allowed to proceed after stopping for a school bus with flashing red lights?", a: "Only when the bus moves, the overhead red lights stop flashing, and the stop arm is fully deactivated." },
+            { q: "What six specific hazards or road controls should you look for when approaching an intersection?", a: "Pedestrians, cyclists, other motor vehicles, yield signs, stop signs, and traffic lights." },
+            { q: "Besides scanning the roadways at an intersection, what other two areas must you carefully scan?", a: "Sidewalks and paths or trails." },
+            { q: "Why should you be extra alert for bicycles on the sidewalk when approaching an intersection?", a: "Local bylaws may legally permit cycling on the sidewalk." },
+            { q: "What are the two main types of intersections you will encounter on Ontario roads?", a: "Controlled intersections and uncontrolled intersections." },
+            { q: "What defining features distinguish a controlled intersection from an uncontrolled one?", a: "Controlled intersections have traffic lights, yield signs, or stop signs to regulate traffic." },
+            { q: "If you face a green light that has been green for a while, how should you prepare as you approach?", a: "Be prepared to come to a stop because the light is about to turn yellow." },
+            { q: "When facing a yellow traffic light, when is it acceptable to drive through the intersection instead of stopping?", a: "Only if you are already so close to the intersection that you cannot stop safely." },
+            { q: "Where must you stop if you face a red light at an intersection?", a: "Come to a complete stop behind the stop line or crosswalk and wait until the light turns green." },
+            { q: "What should you do if you are on a main road and the intersection ahead is blocked with heavy traffic?", a: "Stop before entering the intersection and wait for traffic to move (unless you are turning left or right)." },
+            { q: "What does facing a yield sign at a controlled intersection require you to do?", a: "Slow down or stop if necessary, and wait until the way is clear before driving through." },
+            { q: "Where are uncontrolled intersections most commonly found?", a: "In areas where there is not much traffic." },
+            { q: "At an uncontrolled intersection, if two vehicles arrive from different roads at the same time, who goes first?", a: "The driver on the left must yield to the driver on the right (the vehicle on the right has right-of-way)." },
+            { q: "What does the term \"yielding the right-of-way\" mean in practical terms?", a: "It means you must let another driver or road user go first." },
+            { q: "At an intersection with stop signs at all four corners (a multi-way stop), who has the right-of-way to go first?", a: "The first vehicle to come to a complete stop." },
+            { q: "At an all-way stop, if two vehicles come to a complete stop at the exact same time, who must yield?", a: "The vehicle on the left must yield to the vehicle on the right." },
+            { q: "If you are making a left turn at an intersection, what two road users must you wait for before turning?", a: "Oncoming traffic (passing or turning) and pedestrians in or approaching your path." },
+            { q: "Why must you check your right-hand blind spot before making a right turn at an intersection?", a: "To check for cyclists approaching from behind in a bike lane, on a sidewalk, or on a trail." },
+            { q: "What must a driver do when entering a public road from a private road or a commercial driveway?", a: "Yield the right-of-way to all vehicles on the road and all pedestrians on the sidewalk." },
+            { q: "What is the rule regarding pedestrians at marked pedestrian crossovers and school crossings with a guard?", a: "You must yield the right-of-way and wait for pedestrians to completely cross the road before proceeding." },
+            { q: "Does activating your turn signal automatically grant you the right-of-way to make a move?", a: "No, signalling does not give you the right-of-way; you must always make sure the way is clear first." },
+            { q: "Which foot should a driver use for both the brake and gas pedals to avoid stepping on both at once?", a: "The right foot." },
+            { q: "In a manual transmission vehicle, why should you downshift into a lower gear before starting down a long, steep hill?", a: "It helps control your speed naturally so you do not have to brake as sharply." },
+            { q: "As a general rule of thumb, what gear should you be in when driving downhill?", a: "You should be in the same gear going downhill as you would use going uphill." },
+            { q: "If an intersection has a marked stop line on the pavement, exactly where must your vehicle come to a complete stop?", a: "Right at the stop line." },
+            { q: "If an intersection has no stop line marked on the pavement, where is the first priority location to stop?", a: "At the crosswalk (whether it is marked or unmarked)." },
+            { q: "If an intersection has no stop line and no crosswalk, where are you required to stop your vehicle?", a: "At the edge of the sidewalk." },
+            { q: "If an intersection has no stop line, no crosswalk, and no sidewalk, where must you stop?", a: "At the edge of the intersection." },
+            { q: "What does a large red and white \"X\" sign indicate on public roads in Ontario?", a: "A railway crossing." },
+            { q: "Approximately how long can it take for a full emergency braking train to come to a complete stop?", a: "Up to two kilometres." },
+            { q: "If a train is approaching a railway crossing, what is the minimum distance you must stop from the nearest rail or gate?", a: "At least five metres." },
+            { q: "What two actions should you completely avoid doing while physically driving across railway tracks?", a: "Stopping in the middle of the tracks and shifting gears." },
+            { q: "If your vehicle becomes trapped on a railway crossing, what is the immediate first step you must take?", a: "Get everyone out and away from the vehicle immediately, move to a safe place, and then contact authorities." },
+            { q: "Which specific public vehicles are legally required to stop at all railway crossings, even if gates or signal lights are not active?", a: "School buses (must stop at all crossings) and most other public buses/vehicles (if unprotected by gates/lights/signs)." },
+            { q: "When a school crossing guard displays a red and white stop sign, when are you legally allowed to drive forward?", a: "Only when all people, including the school crossing guard, have completely cleared the entire roadway." },
+            { q: "What are the penalties for a driver who fails to follow the stopping requirements at a school crossing guard's sign?", a: "A substantial fine and three demerit ." },
+            { q: "If you are approaching a school bus from the front with its upper alternating red lights flashing, where should you stop?", a: "At a safe distance to allow children to get off the bus and safely cross the road in front of you." },
+            { q: "What is the maximum demerit point penalty a driver faces for a first offence of illegally passing a stopped school bus?", a: "Six demerit  (along with a heavy fine)." },
+            { q: "If a witness or school bus driver reports a vehicle for illegally passing a school bus, who receives the resulting fines?", a: "The registered owner of the vehicle." },
+            { q: "What warning signal can pedestrians use at a pedestrian crossover to alert drivers they intend to cross?", a: "They can push a button to make overhead yellow lights flash and point across the road." },
+            { q: "Within how many metres of a pedestrian crossover is it strictly illegal to pass any other vehicle?", a: "Within 30 metres." },
+            { q: "To maintain full vehicle control while turning a corner, when should you finish braking?", a: "Before you turn the steering wheel (avoid braking and steering at the same time)." },
+            { q: "What steering technique should you use for executing sharp turns?", a: "Hand-over-hand steering." },
+            { q: "What are you forbidden from doing when returning the steering wheel to a straight-ahead position after a turn?", a: "Turning the steering wheel with one finger or the flat palm of your hand." },
+            { q: "Unless signs or pavement markings dictate otherwise, where must you always begin and end a right turn?", a: "Close to the right side of the road." },
+            { q: "What specific blind spot must you check just before completing a right-hand turn?", a: "Your right rear blind spot." },
+            { q: "Under what conditions are you legally allowed to make a right turn on a red traffic light?", a: "Unless a sign forbids it, you can turn after coming to a complete stop and yielding to all pedestrians and road traffic." },
+            { q: "When waiting at an intersection to turn left, why should you keep your steering wheels pointed straight rather than turned left?", a: "If your vehicle is hit from behind, turned wheels will push your vehicle into the path of oncoming traffic." },
+            { q: "When turning left from a two-way road onto another two-way road, which lane should you target to end your turn?", a: "The lane just to the right of the centre line, before moving into the right curb lane when safe." },
+            { q: "When turning left from a two-way road onto a one-way road, which lane must you enter?", a: "The left curb lane." },
+            { q: "When turning left from a one-way road onto a two-way road, which lane do you start the turn from?", a: "The left curb lane." },
+            { q: "When are you legally permitted to make a left turn on a red traffic light?", a: "Only when turning from a one-way road onto another one-way road, after coming to a complete stop and ensuring the way is clear." },
+            { q: "What is the procedural function of a designated two-way left-turn lane in the centre of a road?", a: "It allows left-turning vehicles from both directions to wait for a gap without blocking the normal flow of traffic." },
+            { q: "When navigating a multi-lane roundabout, which lane should you choose if you intend to turn left?", a: "The left lane (you must never enter from the right lane to turn left)." },
+            { q: "Who has the absolute right-of-way at a modern roundabout intersection?", a: "Traffic already circulating inside the roundabout (entering vehicles must yield to their left)." },
+            { q: "In what direction must all traffic travel once inside a roundabout?", a: "In a counter-clockwise direction around the central island." },
+            { q: "What should you do if you are driving in the inside lane of a roundabout and accidentally miss your intended exit?", a: "Continue driving around the central island until you reach your exit lane again (never stop or change lanes inside)." },
+            { q: "Exactly when must you activate your right-turn signal to indicate your intention to leave a roundabout?", a: "Once you have passed the exit directly before the one you want." },
+            { q: "What must you do if you are already inside a roundabout when an emergency vehicle approaches?", a: "Exit at your intended exit first, proceed past the traffic island, and then pull over to the right." },
+            { q: "How do modern roundabouts differ from older, high-speed Ontario \"traffic circles\"?", a: "Modern roundabouts are smaller, use splitter islands to slow entry speeds, and strictly operate on a \"yield to the left\" principle." },
+            { q: "If you are reversing straight back or to the right, how should you position your body to look?", a: "Turn your body and head to the right and look back over your right shoulder." },
+            { q: "Is it a legal requirement to wear your seatbelt while driving a vehicle in reverse?", a: "No, you can remove your seatbelt if it is necessary to turn your body to see properly while backing up." },
+            { q: "On which roads is it strictly illegal to drive a vehicle in reverse on both the travelled lanes and the shoulders?", a: "On any divided road that has a speed limit of more than 80 km/h (unless helping someone in trouble)." },
+            { q: "What is the minimum clear visibility distance required in both directions to legally execute a U-turn?", a: "At least 150 metres of clear visibility in both directions." },
+            { q: "Name four locations where it is strictly illegal to make a U-turn due to blocked views.", a: "On a curve, on or near a railway crossing, near a hilltop, or near a bridge/tunnel." },
+            { q: "From what position on the roadway must a three-point turn always be initiated?", a: "From the far right side of the road." },
+            { q: "What must you always do before you begin changing lanes or overtaking a vehicle?", a: "Ensure you have enough space and time to complete the movement safely." },
+            { q: "What are the two initial visual checks required before moving into a new lane?", a: "Check your mirrors for a safe space in traffic, and check your blind spot by looking over your shoulder." },
+            { q: "When changing lanes, what should you do with your vehicle's speed as you steer into the new lane?", a: "Maintain the same speed or gently increase it (do not slow down)." },
+            { q: "Why should you avoid unnecessary lane changes or \"weaving\" between lanes?", a: "It increases your chances of causing a collision, particularly in heavy traffic or bad weather." },
+            { q: "Where along a roadway is it explicitly recommended that you avoid changing lanes altogether?", a: "In or near an intersection." },
+            { q: "Under what conditions are you permitted to pass a moving snow plow?", a: "Under no conditions (never pass moving snow plows)." },
+            { q: "When returning to your original lane after passing, how do you know you are far enough ahead to pull back in safely?", a: "When you can see the entire front of the vehicle you just passed in your inside rearview mirror." },
+            { q: "What must you do if the vehicle you are attempting to pass suddenly speeds up?", a: "Do not race; safely drop back and return to your original lane." },
+            { q: "Within how many metres of a pedestrian crossover is it strictly illegal to pass another vehicle?", a: "Within 30 metres." },
+            { q: "On a two-lane road, within how many metres of a bridge, viaduct, or tunnel are you forbidden from passing left of the centreline?", a: "Within 30 metres." },
+            { q: "Name two specific terrain features where passing is banned because your vision of oncoming traffic is obstructed.", a: "Approaching the crest of a hill or on a curve." },
+            { q: "If a motorcycle or cyclist pulls to one side of their lane, does this serve as an invitation to pass them in that same lane?", a: "No; if you want to pass them, you must do so by fully changing lanes." },
+            { q: "If you are being passed on an undivided road and the passing driver is in the oncoming lane, what should you do?", a: "Pay attention to oncoming traffic, move closer to the right side of your lane, and be prepared to slow down." },
+            { q: "If a large truck needs to pass you on a high-speed highway where trucks are banned from the far-left lane, what should you do?", a: "Move into the right-hand lane as soon as you safely can." },
+            { q: "When passing a vehicle at night, when should you switch your headlights from low beams to high beams?", a: "Switch to high beams as you move alongside the vehicle you are passing." },
+            { q: "What is the purpose of a dedicated passing or climbing lane on a steep hill?", a: "It allows slower vehicles to move to the right so faster traffic can pass safely in the left lane." },
+            { q: "Under what specific condition are you legally allowed to drive on the right shoulder to pass another vehicle?", a: "Only to pass a vehicle turning left, and only if the right shoulder is paved." },
+            { q: "Is it ever legal to drive on the left shoulder of a road to pass a vehicle?", a: "No, passing on the left shoulder is strictly illegal, whether it is paved or not." },
+            { q: "Unless you are on a one-way road, on which side are you legally required to pass a municipal streetcar?", a: "On the right side." },
+            { q: "When a streetcar stops to pick up or drop off passengers where there is no passenger safety island, where must you stop?", a: "Stay at least ic_two metres behind the rear doors of the streetcar." },
+            { q: "If you must stop or park your vehicle along a road, where are you strictly forbidden from leaving it?", a: "On the travelled part of the road (you must pull fully onto the shoulder)." },
+            { q: "What is the minimum clear visibility distance required in both directions to legally park on a curve or a hill?", a: "At least 125 metres of clear visibility in both directions." },
+            { q: "What is the minimum legal parking distance required from a fire hydrant?", a: "Within three metres." },
+            { q: "What are the minimum legal parking restrictions regarding a bridge?", a: "You cannot park on a bridge, or within 100 metres of one." },
+            { q: "How far away must you park from a public entrance to an open hotel, theatre, or public hall?", a: "At least six metres away." },
+            { q: "What is the legal parking distance limit from an intersection without traffic lights?", a: "Within nine metres." },
+            { q: "What is the legal parking distance limit from an intersection that is controlled by traffic lights?", a: "Within 15 metres." },
+            { q: "What is the minimum distance you must maintain when parking near the nearest rail of a level railway crossing?", a: "Within 15 metres." },
+            { q: "What is the \"Dutch reach\" method, and why is it recommended when exiting a parked vehicle?", a: "Opening the driver's door with your right hand; this naturally forces your body to spin around for a shoulder/cyclist check." },
+            { q: "To whom is an Ontario Accessible Parking Permit legally tied: the individual with the disability or a specific vehicle?", a: "It is issued specifically to the permit holder (the individual), not a specific vehicle." },
+            { q: "How long is a standard blue regular Accessible Parking Permit valid for individuals with permanent disabilities?", a: "Five years." },
+            { q: "Under what condition is a red temporary Accessible Parking Permit issued, and is it renewable?", a: "When a disability is expected to last more than two months but is not permanent; it is not renewable." },
+            { q: "What is the purpose of a purple traveller Accessible Parking Permit?", a: "It is valid for up to one year for permit holders flying from an Ontario airport, allowing them to leave the traveller permit in their parked car while taking their regular permit with them." },
+            { q: "Who is eligible to receive a green company Accessible Parking Permit?", a: "Companies and non-profit organizations that own or lease vehicles used to transport people with physical disabilities." },
+            { q: "Can you legally park or idle in a designated disabled parking space if you are just quickly dropping off a passenger who does not hold a permit?", a: "No; you must never park, stand, or stop at these spaces or curbs unless a valid permit holder is inside and the permit is displayed." },
+            { q: "On which sides of a designated one-way road are you legally allowed to parallel park?", a: "On both sides of a one-way road (unless a sign states otherwise)." },
+            { q: "When pulling up next to the vehicle ahead of an empty parallel parking space, how much distance should you leave between the two cars?", a: "About one metre." },
+            { q: "At what exact alignment point should you stop your vehicle before beginning to reverse into a parallel parking space?", a: "When your vehicle's rear bumper is in line with the vehicle ahead." },
+            { q: "When parallel parking, at what visual cue should you straighten your wheels while reversing?", a: "When you can see the outside rear corner of the vehicle parked in front of your space." },
+            { q: "When parking your vehicle facing downhill, which way must you turn your front wheels?", a: "Towards the curb or right shoulder (so it rolls away from traffic)." },
+            { q: "When parking your vehicle facing uphill with a curb, which way must you turn your front wheels?", a: "To the left (towards the road, so the tires catch against the curb if it rolls backward)." },
+            { q: "When parking your vehicle facing uphill without a curb, which way must you turn your front wheels?", a: "Sharply to the right (towards the right shoulder, so it rolls off the road)." },
+            { q: "When pulling over to execute a brief roadside stop, what is the maximum legal distance your tires can be from the curb?", a: "No more than about 30 centimetres away from the curb or edge of the road." },
+            { q: "What must you do with your vehicle's signals immediately after stopping parallel to the curb for a roadside stop?", a: "Turn off your turn signal and turn on your hazard lights (four-way flashers)." },
+            { q: "What is the exact sequence of actions to take right before pulling away from a roadside stop back into traffic?", a: "Turn off your flashers, activate your left-turn signal, check your mirrors, perform a blind spot check, and accelerate smoothly." },
+            { q: "Why can freeway driving be safer for an experienced driver despite the higher travel speeds?", a: "Because freeways have no intersections, bicycles, or pedestrians." },
+            { q: "Under what strict condition is a Class G1 driver legally permitted to drive on a freeway?", a: "Only when accompanied by a licensed driving instructor." },
+            { q: "What are the two distinct parts that typically make up a freeway entrance?", a: "An entrance ramp and an acceleration lane." },
+            { q: "What visual checks should you perform while moving along a freeway entrance ramp?", a: "Look ahead, and check your mirrors and blind spots to assess the flow of traffic." },
+            { q: "What is the primary purpose of an acceleration lane when entering a freeway?", a: "To allow drivers to increase their speed to match the speed of freeway traffic before merging." },
+            { q: "What is the standard courtesy rule for existing freeway drivers when they see a vehicle attempting to merge from an entrance?", a: "They should move over, if it is safe to do so, to leave room for the merging vehicle." },
+            { q: "When an entrance ramp joins the freeway from the left, which lane are you entering, and what must you do differently?", a: "You are entering the fastest lane of traffic, meaning you must use the acceleration lane to increase your speed more quickly." },
+            { q: "When driving along a multi-lane freeway, which lane should you generally stay in, and what is the left lane used for?", a: "You should keep to the right lane whenever possible and use the left lanes strictly for passing." },
+            { q: "How far ahead should you scan and look down the road when travelling at higher freeway speeds?", a: "Look ahead to where you will be in the next 15 to 20 seconds (or as far as you can see)." },
+            { q: "Why is it highly recommended to stay clear of large commercial vehicles on a freeway?", a: "Their massive size blocks your view, reducing your ability to see in every direction and limiting your time to react." },
+            { q: "What restriction applies to large trucks on many freeways with three or more lanes in each direction?", a: "They are legally banned from travelling in the far left lane and must use the lane to its right for passing." },
+            { q: "What are the three common components that make up a standard freeway exit?", a: "A deceleration lane, an exit ramp, and an intersection (with a stop sign, yield sign, or traffic light)." },
+            { q: "When exiting a freeway, when should you signal, and when should you actually begin to slow down?", a: "Signal before moving into the deceleration lane, but do not slow down until you are fully inside that lane." },
+            { q: "What is \"velocitization\" (or speed adaptation), and why is it dangerous when leaving a freeway?", a: "It is losing the ability to judge your speed accurately because your brain has grown accustomed to high freeway speeds, making you feel like you are driving slower than you actually are." },
+            { q: "If you accidentally miss your intended freeway exit, what should you do?", a: "Do not stop or reverse on the freeway; continue driving and take the very next exit." },
+            { q: "What are the core purposes and overall benefits of introducing High Occupancy Vehicle (HOV) lanes?", a: "They save travel time, encourage carpooling/transit, move more people in fewer cars, reduce vehicles on the road, and lower overall emissions." },
+            { q: "During what hours and days of the week are Ontario highway HOV lanes actively enforced?", a: "They are open and active 24 hours a day, seven days a week." },
+            { q: "What is the minimum occupancy requirement for a standard passenger vehicle to use a provincial highway HOV lane?", a: "The vehicle must be carrying at least two people (a driver plus at least one passenger)." },
+            { q: "Name five types of standard passenger vehicles that can use an HOV lane provided they meet the occupancy minimum.", a: "Cars, minivans, motorcycles, pickup trucks, and buses." },
+            { q: "What physical road marking separates an HOV lane from general traffic lanes, and what is the rule regarding it?", a: "A striped buffer zone; it is strictly illegal and unsafe to cross these pavement markings." },
+            { q: "Which two types of vehicles are completely exempt from HOV lane occupancy rules and may use them at any time with a single occupant?", a: "Buses of all types and emergency vehicles (police, fire, ambulance)." },
+            { q: "What must a commercial motor vehicle do to qualify for entry into an HOV lane?", a: "It must carry two or more people and its total length must be less than 6.5 metres." },
+            { q: "Are single-occupant standard taxis or airport limousines permitted to drive in the HOV lane?", a: "Yes, single-occupant taxis and airport limousines are fully permitted." },
+            { q: "What specific visual identifier allows a plug-in hybrid or full-battery electric vehicle to use an HOV lane with only a single occupant?", a: "It must display an official Ontario \"Green\" licence plate." },
+            { q: "What will a police officer require you to do if you are caught using an HOV lane improperly?", a: "You will be stopped, ticketed, and required to re-enter the general traffic lanes at the very next designated entry/exit zone." },
+            { q: "What are four common examples of aggressive-driving behaviours that can spark a road-rage conflict?", a: "Tailgating, speeding, failing to yield the right-of-way, and cutting in front of someone too closely." },
+            { q: "If you make a mistake while driving, what simple action can greatly reduce the risk of a road-rage conflict?", a: "Indicating that you are sorry (offering an apology)." },
+            { q: "If a threatening driver follows you, where are the two places you should drive instead of going home?", a: "A police station or a busy public place." },
+            { q: "Under what piece of legislation can drivers engaged in street racing be criminally charged?", a: "The Criminal Code of Canada." },
+            { q: "According to statistical studies, during what two specific time intervals do drowsy driving collisions most frequently occur?", a: "Late night/early morning (2 a.m. to 6 a.m.) and late afternoon (2 p.m. to 4 p.m.)." },
+            { q: "What are three groups of drivers identified as being at a much higher risk for drowsy driving collisions?", a: "Shift workers, people with undiagnosed/untreated sleep disorders, and commercial-vehicle operators." },
+            { q: "What is the only safe, scientific remedy for severe driver drowsiness when things like caffeine or radio volume wear off?", a: "Pulling over to a safe, well-lit rest stop, locking the doors, and taking a nap." },
+            { q: "Why are speed limits frequently lowered in active construction zones?", a: "To increase worker safety and reflect increased road hazards like construction vehicles, uneven surfaces, or narrowed lanes." },
+            { q: "What happens to the financial penalty for speeding in an Ontario construction zone if workers are present?", a: "The fines are doubled." },
+            { q: "Besides disobeying a construction sign, it is a legal offence to disregard STOP or SLOW paddles held by which two types of personnel?", a: "A traffic-control person or a firefighter." },
+            { q: "If your lane is blocked in a work zone and no traffic-control worker is present, what must you do?", a: "Yield to the driver coming from the opposite direction, moving around the obstacle only when the way is clear." },
+            { q: "During what specific hours of the day are wild animals most active and animal crossing signs most critical to heed?", a: "During dusk-to-dawn hours." },
+            { q: "What should you do if you see an animal on or near the road ahead?", a: "Slow down, sound your horn, and pass carefully (do not try to drive around it)." },
+            { q: "If you wish to pull over to watch a wild animal by the roadside, why must you avoid parking on the shoulder?", a: "Other drivers may get distracted by looking at the animal and hit your parked vehicle." },
+            { q: "Whom must you contact if you hit a deer or a moose on an Ontario roadway?", a: "The local police service or the Ministry of Natural Resources." },
+            { q: "Under Ontario law, is it legal to manually dial a phone number or text while stopped at a red light?", a: "No; it is strictly illegal to use a hand-held device while driving, including when stopped in traffic or at a red light." },
+            { q: "For what sole reason are you legally allowed to use a hand-held wireless communication device while driving?", a: "Except to call 911 in an emergency." },
+            { q: "What conditions must a GPS display screen meet to be legally viewed by an Ontario driver?", a: "It must be built into the vehicle's dashboard or securely mounted to the vehicle." },
+            { q: "Activities like eating, grooming, or reading are not part of the hand-held law, but what two serious charges can you still face?", a: "Careless driving or dangerous driving." },
+            { q: "Texting or browsing on your phone while driving increases your risk of crashing by how many times?", a: "It increases your risk of crashing by 10 times." },
+            { q: "What four visual signals help a driver identify an approaching emergency vehicle?", a: "Flashing red or blue lights, a siren, a bell, or alternating flashes of white light from high beams." },
+            { q: "Where are you legally required to bring your vehicle to a stop when an emergency vehicle approaches from any direction?", a: "As near as practical to the right-hand curb or edge of the roadway (or closest curb on a multi-lane one-way road)." },
+            { q: "Why must you avoid pulling onto or stopping on the shoulder of a roadway when an emergency vehicle approaches?", a: "Emergency vehicles may use the shoulder to bypass traffic if all the standard lanes are blocked." },
+            { q: "What should you do if you are inside an intersection preparing to turn when an emergency vehicle approaches?", a: "Abandon the turn, clear the intersection by proceeding straight when safe, and then pull over to the right and stop." },
+            { q: "What is the minimum legal following distance you must maintain behind a fire vehicle responding to an alarm?", a: "You must not follow within 150 metres." },
+            { q: "What does a flashing green light displayed on a personal vehicle signify in Ontario?", a: "A firefighter or volunteer medical responder responding to an emergency call in their own vehicle." },
+            { q: "How does the procedure for pulling over for a police officer differ from pulling over for an ambulance?", a: "When a police officer pulls you over, you should bring your vehicle to a safe stop outside of traffic lanes and onto the shoulder (or a quiet side street)." },
+            { q: "What are you legally required to do when approaching a stopped emergency vehicle with red/blue lights flashing, or a stopped tow truck with amber lights flashing?", a: "Reduce your speed and proceed with caution, and if the road has two or more lanes in your direction, move over a lane if safe to do so." },
+            { q: "Why is it recommended to use your foot brakes instead of downshifting a manual transmission when slowing down for a stopped emergency vehicle?", a: "To activate your rear brake lights, signaling clearly to drivers behind you that you are slowing down." },
+            { q: "What are the total legal penalties for a first offence of failing to respond safely to a stopped emergency vehicle or tow truck?", a: "You can be fined and receive three demerit  (with jail time up to six months possible for subsequent offences)." },
+            { q: "What does \"overdriving your headlights\" mean?", a: "Driving so fast that your stopping distance is farther than you can see with your headlights." },
+            { q: "Why can reflective road signs be dangerous when driving at night?", a: "They can mislead you into believing you can see farther down the road than you actually can." },
+            { q: "Where should you look to avoid glare when an oncoming vehicle has bright headlights at night?", a: "Look up and beyond, and slightly to the right of the oncoming lights." },
+            { q: "What must you do when entering a tunnel on a bright day?", a: "Slow down to let your eyes adjust, remove your sunglasses, and turn on your headlights." },
+            { q: "Within how many metres of an oncoming vehicle must you switch your headlights to low beams at night?", a: "Within 150 metres." },
+            { q: "Within how many metres of a vehicle you are following must you switch your headlights to low beams at night?", a: "Within 60 metres." },
+            { q: "Why should you use low beams instead of high beams when driving in fog?", a: "High beams reflect off the moisture droplets in the fog, making it even harder to see." },
+            { q: "When caught driving in fog, which edge of the road should you use as a visual guide?", a: "Use the right edge of the road rather than the centreline." },
+            { q: "What should you do if the fog becomes too dense to safely continue driving?", a: "Pull completely off the road into a safe parking area, keep your low beams on, and turn on your emergency flashers." },
+            { q: "Why is it highly dangerous to stop on the travelled portion of the road during heavy fog?", a: "Your stopped vehicle could become the first link in a dangerous chain-reaction collision." },
+            { q: "At what point during a rainfall is the road surface typically the most slippery?", a: "Right as the first drops fall." },
+            { q: "What is \"hydroplaning,\" and what causes it?", a: "It occurs when a vehicle goes too fast or there is too much water on the road, causing the tires to ride on top of the water like water skis and lose traction." },
+            { q: "Why should you actively avoid driving through deep puddles of water?", a: "Puddles can hide deep potholes, splash and blind adjacent motorists, splash pedestrians, drown your engine, or make your brakes less effective." },
+            { q: "If you must drive through a flooded stretch of road, what should you do immediately afterward to ensure your vehicle is safe?", a: "Test your brakes when safe to do so by stopping quickly and firmly from a speed of 50 km/h." },
+            { q: "What are two critical warning signs that your brakes are troubled or damaged after driving through water?", a: "The vehicle pulls to one side when braking, or the brake pedal feels spongy." },
+            { q: "What is the underlying cause of most vehicle skids?", a: "Driving too fast for the current road conditions." },
+            { q: "What are the first procedural steps you should take to regain control if your vehicle begins to skid?", a: "Ease off the accelerator or brake, slip the transmission into neutral if possible, and steer in the direction you want to go." },
+            { q: "How does an Anti-lock Braking System (ABS) prevent a tire skid during heavy braking?", a: "It senses wheel speed and automatically reduces braking force to any wheel about to lock up, preserving steering control." },
+            { q: "Does an Anti-lock Braking System (ABS) shorten your vehicle's overall stopping distance?", a: "No; you should not expect your stopping distance to be shortened by ABS." },
+            { q: "What physical sensation should a driver expect to feel in the brake pedal when ABS engages during a hard stop?", a: "A distinct pulsation (vibration) in the brake pedal." },
+            { q: "How do you operate the brakes during an emergency stop in a vehicle equipped with ABS?", a: "Press the brake pedal hard and hold it down firmly; do not release or pump the pedal." },
+            { q: "Describe the \"threshold braking\" technique used in vehicles without ABS.", a: "Brake as hard as you can until a wheel begins to lock up, release pressure slightly, then press down again, repeating without ever fully pumping the brakes." },
+            { q: "Why is it dangerous to use your vehicle's cruise control function during snow or inclement weather?", a: "It can cause sudden tire spinning, unexpected acceleration, or trigger a severe skid on slippery surfaces." },
+            { q: "Why should you avoid using high beams when driving through blowing snow or whiteout conditions?", a: "The high-beam light reflects off the ice particles in the snow, severely cutting your visibility." },
+            { q: "If you become stuck or stranded in a severe winter storm, what is the safest course of action?", a: "Stay with your vehicle for warmth, open a window slightly for ventilation, run the motor sparingly, and turn on emergency flashers." },
+            { q: "Name five essential items that should be included in a vehicle's winter driving survival kit.", a: "Warm clothing, non-perishable energy foods, a flashlight, a shovel, and a blanket." },
+            { q: "Which parts of a roadway system are known to freeze first as temperatures drop below freezing?", a: "Sections of the road in shaded areas, as well as on bridges and overpasses." },
+            { q: "What does \"black ice\" look like, and how does it contrast with normal winter asphalt?", a: "Black ice looks like black and shiny asphalt; normal, safe winter asphalt should generally look gray-white in colour." },
+            { q: "What color flashing lights are snow-removal vehicles equipped with, and from what distance can they be seen?", a: "Flashing blue lights, which can be seen from a distance of 150 metres." },
+            { q: "Why is attempting to pass between staggered snow plows clearing a freeway extremely dangerous?", a: "There is not enough room to pass safely, and the ridge of wet snow passed between the plows can instantly throw your vehicle out of control." },
+            { q: "What is the first thing you should try if your brakes fail?", a: "Pump the brake pedal to try to temporarily restore hydraulic pressure." },
+            { q: "How should you apply the parking brake if your main brakes fail completely?", a: "Apply it gently but firmly while holding down the release button." },
+            { q: "If your brakes fail but you successfully bring the vehicle to a stop, what should you do next?", a: "Do not drive away. Keep the vehicle stationary and call for help." },
+            { q: "How should you attempt to lift a stuck gas pedal while the vehicle is moving?", a: "Slip your foot underneath the pedal. Never reach down with your hands while driving." },
+            { q: "What are the steps to safely stop if a stuck gas pedal cannot be freed?", a: "Turn on your hazard lights, shift the vehicle into neutral, stop safely (preferably off the road), and turn off the ignition." },
+            { q: "What should you do immediately if your headlights suddenly go out at night?", a: "Check the switch right away. If they stay out, turn on your hazard lights and pull over safely off the road." },
+            { q: "If you experience vehicle trouble on a freeway, when should you start pulling over?", a: "At the first sign of trouble; do not wait for the vehicle to fully stall on the freeway." },
+            { q: "Through which door should you exit your vehicle if you are pulled over on a freeway shoulder?", a: "Exit through the door that faces away from the passing traffic, if possible." },
+            { q: "What should you do with your vehicle's hood while waiting for help on a freeway shoulder?", a: "Keep the hood closed; do not raise it." },
+            { q: "Which specific police force patrols Ontario freeways like the QEW and 400-series highways?", a: "The Ontario Provincial Police (OPP)." },
+            { q: "What should you avoid doing if your wheels accidentally drift off the pavement?", a: "Avoid panicking and avoid heavy braking." },
+            { q: "How should you handle the controls if a tire blows out?", a: "Take your foot off the gas pedal to slow down, and steer firmly in the direction you want to go." },
+            { q: "When are you legally required to report a vehicle collision to the police in Ontario?", a: "When there are any injuries, or when total damage to vehicles or property exceeds $2,000." },
+            { q: "Why must you forbid anyone from smoking or lighting matches near a collision scene?", a: "To prevent a fire or explosion in case there is an undetected fuel leak." },
+            { q: "If there is no danger of fire or explosion, should you move an injured person?", a: "No, leave injured people exactly where they are until trained medical help arrives." },
+            { q: "How can an untrained bystander help a collision victim who is going into shock?", a: "Use common sense by covering the person with a jacket or blanket to help reduce the effects of shock." },
+            { q: "In a minor collision with no injuries, what should you do if the vehicles are still drivable?", a: "Move them as far off the road as possible (\"Steer it, Clear it\") so they do not block driving lanes." },
+            { q: "What specific documents must you provide to the police or other drivers involved in a collision?", a: "Your name and address, the vehicle owner's name and address, the licence plate and permit number, and your liability insurance card." },
+            { q: "What is your legal obligation if a collision results in less than $2,000 of damage and no injuries?", a: "You do not have to report it to the police, but you are still required by law to exchange information with the other party." },
+            { q: "What details should you record if your vehicle needs to be towed from a collision scene?", a: "Get the name and licence number of the tow truck operator and/or company, and clarify exactly where your vehicle is being taken." },
+            { q: "What specific air pollutants and gases do gasoline and diesel vehicles give off?", a: "Oxides of carbon, nitrogen, and sulphur, as well as hydrocarbons and soot." },
+            { q: "How is ground-level ozone, better known as smog, formed?", a: "Hydrocarbons and oxides of nitrogen react together in the presence of sunlight." },
+            { q: "What environmental damage is caused by acid rain, and how does it form?", a: "It forms when oxides of sulphur and nitrogen combine with water vapour; it damages lakes, forests, and crops." },
+            { q: "What is the primary cause and potential consequence of global warming according to the text?", a: "It is caused by too much carbon dioxide and other gases trapping heat in the atmosphere, potentially leading to droughts, crop failures, lower water levels, and more severe storms." },
+            { q: "Why are cars responsible for nearly half of all transportation-related carbon dioxide if larger vehicles emit more individually?", a: "Because so many people own cars and drive them so frequently." },
+            { q: "Why is public transit, like a bus, considered more environmentally friendly per passenger than a car?", a: "Vehicles that carry large numbers of passengers produce less carbon dioxide per passenger than individual cars do." },
+            { q: "Why does the text recommend avoiding driving during rush hours?", a: "Driving in off-peak times takes less time, uses less fuel, and releases fewer emissions." },
+            { q: "Where can drivers meet up to carpool in Ontario if they want to gather at a central location?", a: "There are free carpool lots located in many parts of the province." },
+            { q: "Why should you avoid starting your vehicle unnecessarily?", a: "A large burst of pollutants is emitted specifically when a cold engine is started." },
+            { q: "After how many seconds of being parked should you turn off your vehicle engine to save fuel?", a: "If you are parked for more than 10 seconds." },
+            { q: "What features should you use on the freeway to achieve better fuel efficiency?", a: "Your vehicle’s overdrive gear and cruise control." },
+            { q: "What types of unnecessary weight should you remove from your vehicle to save energy?", a: "Heavy baggage, wet snow, and winter sand or salt." },
+            { q: "How should you manage your vehicle's windows and air conditioning at high speeds versus in the city?", a: "Use windows and vents in city stop-and-go traffic. At high speeds, use air conditioning, as it is more fuel efficient than opening windows and ruining the vehicle's aerodynamics." },
+            { q: "Why should you avoid “topping-off” your gas tank when refueling?", a: "Spilled fuel releases harmful vapours into the air." },
+            { q: "Name three vehicle issues at the garage that can substantially increase your fuel consumption.", a: "Worn spark plugs, dragging brakes, low transmission fluid, or a transmission not going into high gear." },
+            { q: "What are the three benefits of keeping your vehicle's tires properly inflated?", a: "It reduces your fuel bill, lowers emissions, and decreases tire wear." },
+            { q: "When should a driver follow the safe-driving tips for a \"less than optimal\" driving environment?", a: "When driving at night, during times of reduced visibility, or when road conditions are wet and slippery." },
+            { q: "According to the 10 safety ways, what should you avoid doing when you are sick, tired, or upset?", a: "You should not drive." },
+            { q: "How do you calculate the minimum safe tracking distance between your vehicle and the one ahead?", a: "Keep a two-second space: start counting when the vehicle ahead passes a fixed object, and stop counting when your vehicle reaches that same spot." },
+            { q: "What physical actions must you take to properly check your blind spot before changing lanes?", a: "Look in your mirror and look over your shoulder." },
+            { q: "What does a green light mean you are allowed to do?", a: "You may turn left, go straight, or turn right after yielding to vehicles and pedestrians already in the intersection." },
+            { q: "What action must you take when a yellow light appears?", a: "You must stop if you can do so safely; otherwise, you may proceed through the intersection with caution." },
+            { q: "Where is the first priority location to bring your vehicle to a complete stop at a red light?", a: "At the stop line marked on the pavement." },
+            { q: "Where must you stop at a red light if there is no stop line marked on the pavement?", a: "At the crosswalk, whether it is marked or unmarked." },
+            { q: "If an intersection lacks both a stop line and a crosswalk, where must you stop for a red light?", a: "At the edge of the sidewalk." },
+            { q: "Where must you stop for a red light if there is no stop line, crosswalk, or sidewalk?", a: "At the edge of the intersection." },
+            { q: "When are you permitted to turn right on a red light?", a: "Only after coming to a complete stop and waiting until the way is clear, unless a sign specifically tells you not to." },
+            { q: "Under what specific condition can you turn left on a red light?", a: "Only if you are moving from a one-way road onto another one-way road, after coming to a complete stop and waiting until the way is clear." },
+            { q: "Why is an advance green light or arrow called \"advanced\"?", a: "Because oncoming traffic from the opposite direction still faces a red light." },
+            { q: "When facing an advance green light or arrow, what three maneuvers can you make?", a: "You may turn left, go straight ahead, or turn right from the proper lane." },
+            { q: "Are pedestrians allowed to cross the street during a flashing green light or left-turn green arrow?", a: "No, pedestrians must not cross unless a specific pedestrian signal tells them to do so." },
+            { q: "What does a yellow arrow appearing after a left-turn green arrow indicate?", a: "It means the green light is about to appear for straight-through traffic in one or both directions, and you must not start a new left turn." },
+            { q: "What should you do if the traffic light turns red while you are already waiting inside the intersection to turn left?", a: "Complete your left turn as soon as it is safe to do so." },
+            { q: "What does a transit priority signal look like, and where is it located?", a: "It is a round signal showing a white vertical bar on a dark background, positioned on top of a regular traffic signal." },
+            { q: "At a fully protected left-turn intersection, what light will traffic going straight or turning right usually see while the left-turn arrow is green?", a: "They will usually see a red light." },
+            { q: "At a fully protected left-turn intersection, can you begin a left turn after the green light appears for straight-through traffic?", a: "No, you may not begin turning left once the straight-through traffic has a green light." },
+            { q: "What is the legal requirement when approaching a flashing red light?", a: "You must come to a complete stop and move through the intersection only when it is safe." },
+            { q: "What does a flashing yellow light mean you should do?", a: "It means you should drive with caution when approaching and moving through the intersection." },
+            { q: "How must you treat an intersection if the traffic lights are entirely blank due to a power failure?", a: "Treat it the same way you would an intersection with all-way stop signs, yielding to vehicles in the intersection and those entering from your right." },
+            { q: "What is the difference in driver action required between a flashing red beacon and a flashing yellow beacon?", a: "A flashing red beacon requires a complete stop before proceeding safely, while a flashing yellow beacon warns you to drive through with caution." },
+            { q: "What is the fundamental difference between yellow lines and white lines on the road?", a: "Yellow lines separate traffic traveling in opposite directions, while white lines separate traffic traveling in the same direction." },
+            { q: "What does a solid line immediately to the left of your driving lane indicate?", a: "It means that it is unsafe to pass, and passing is not permitted." },
+            { q: "Under what condition can you pass another vehicle when there is a broken line to the left of your lane?", a: "You may pass if the way is clear and there are enough broken lines ahead to complete the maneuver safely." },
+            { q: "What are continuity lines, and how do they look compared to regular broken lines?", a: "Continuity lines are broken lines that are painted wider and closer together than regular broken lines." },
+            { q: "What does it generally mean if you see continuity lines positioned on the left side of your lane?", a: "It means your lane is ending or exiting, and you must change lanes if you want to continue in your current direction." },
+            { q: "What do continuity lines positioned on the right side of your lane indicate?", a: "It means that your current driving lane will continue unaffected." },
+            { q: "If an intersection does not have a painted white stop line or a crosswalk, where is the final legal fallback location to stop?", a: "At the edge of the intersection." },
+            { q: "How is a standard crosswalk visually marked on the pavement?", a: "It is marked by two parallel white lines painted across the road." },
+            { q: "What specific pavement markings identify a pedestrian crossover?", a: "Two white double parallel lines painted across the road with a large \"X\" in each lane approaching it." },
+            { q: "What do two solid lines painted on the pavement together with yellow and black markings on physical objects indicate?", a: "They are warnings designed to guide traffic away from fixed objects like bridge piers or concrete islands." },
+            { q: "What type of driver's licence card should all drivers in Ontario have?", a: "A one-piece driver's licence card that contains both a photograph and the signature of the driver." },
+            { q: "When are you required to carry your Ontario driver's licence with you?", a: "Whenever you drive." },
+            { q: "Where must you take your renewal application form to renew your driver's licence in person?", a: "To any ServiceOntario Centre in the province." },
+            { q: "What four actions are required at a ServiceOntario Centre to process your licence renewal?", a: "You must sign the form, show identification, pay a fee, and have your photograph taken." },
+            { q: "Within what timeframe can you renew an expired car or motorcycle driver's licence without taking any tests?", a: "Within one year of its expiration." },
+            { q: "What is required if your Ontario driver's licence has been suspended, cancelled, or expired for more than three years?", a: "You must re-apply for a licence, meet all graduated licensing requirements, and pass all required tests." },
+            { q: "How often must senior drivers aged 80 or older renew their driver's licence?", a: "Every two years." },
+            { q: "What four components are required for the renewal process for senior drivers aged 80 or older?", a: "A driving-record review, a vision test, a 45-minute group education session, and an in-class screening component." },
+            { q: "How much do the mandatory licence-renewal testing requirements cost for a senior driver?", a: "There is no charge for the renewal requirements; they only have to pay the standard licence-renewal fee." },
+            { q: "Name four physical or cognitive ways aging can affect driving safety according to the text.", a: "Reduced vision (especially at night), difficulty judging distance and speed, limited movement/range of motion, and slower reaction time." },
+            { q: "Why should senior drivers check their medications with a doctor or pharmacist?", a: "To ensure current and new medications—including over-the-counter drugs and combinations—will not negatively affect or impair their driving ability." },
+            { q: "Why does the text advise against driving while experiencing physical pain?", a: "Pain can decrease a driver's ability to concentrate and limit their physical movement behind the wheel." },
+            { q: "Name three self-assessment questions a driver can ask to look for warning signs of declining driving ability.", a: "Am I experiencing an increasing number of near collisions? Do I get lost or disoriented on familiar roads? Do other motorists frequently honk at me?" },
+            { q: "Except for Class M1, how many years do novice drivers have to complete the entire graduated-licensing process?", a: "Five years." },
+            { q: "What is \"requalification\" for a novice driver whose G1, G2, or M2 licence is about to expire?", a: "Regaining or retaining the same class of licence by passing a test and paying the five-year licensing fee." },
+            { q: "What happens if a novice driver does not complete the graduated licensing process or requalify before their licence expires?", a: "They will no longer have a licence to drive and must reapply for a Level One licence from the beginning." },
+            { q: "Within how many days must you notify the Ministry of Transportation after changing your name or address?", a: "Within six days." },
+            { q: "What online resource or alternative methods can you use to change your address on your driver's licence?", a: "You can change it on the ServiceOntario website, bring the information to a Driver and Vehicle Licence Issuing Office, or mail it to the Ministry of Transportation in Kingston." },
+            { q: "What must you do with your old driver's licence after receiving a replacement for an address change?", a: "Destroy your old licence." },
+            { q: "What is the cost to update your driver's licence due to a name or address change?", a: "There is no charge for getting a new licence due to a change of name or address." },
+            { q: "Name four actions regarding driver's licences that are strictly illegal under Ontario law.", a: "Lending your licence, letting someone else use it, using an altered licence, or having more than one Ontario driver's licence." },
+            { q: "For how long do demerit points remain recorded on a driver's record from the date of the offence?", a: "For two years." },
+            { q: "What happens to a novice (Level One or Level Two) driver when they accumulate two or more demerit points?", a: "They will receive a warning letter." },
+            { q: "What happens to a novice driver when they accumulate six demerit points?", a: "They will receive a second warning letter encouraging them to improve their driving behaviour." },
+            { q: "What is the penalty for a novice driver who accumulates nine or more demerit points during a two-year period?", a: "Their licence will be suspended for 60 days from the date it is surrendered to the Ministry of Transportation." },
+            { q: "For how long can a novice driver lose their licence if they fail to surrender it after an automatic 9-point suspension?", a: "Up to two years." },
+            { q: "To how many points is a novice driver's record reduced following the completion of a 60-day point suspension?", a: "It is reduced to four points." },
+            { q: "What is the penalty if a novice driver reaches the nine-demerit-point threshold for a second time?", a: "Their licence may be suspended for six months." },
+            { q: "What happens to a fully licensed (Class G) driver when they accumulate 6 points, and then 9 points?", a: "At 6 points, they receive a warning letter recommending skill improvement. At 9 points, they receive a second warning letter encouraging behavior change." },
+            { q: "What is the suspension length for a fully licensed driver who hits 15 points, and what is the point total reduced to afterwards?", a: "Their licence is suspended for 30 days, and the points are reduced to seven afterwards." },
+            { q: "Under what three conditions do escalating sanctions apply to a novice driver within a five-year period?", a: "Any repeat violations of novice restrictions, any Highway Traffic Act (HTA) convictions for 4 or more demerit points, or court-ordered licence suspensions." },
+            { q: "Compared to hitting a wall at the speed limit, how much higher is the risk of death or serious injury when crashing at 50 km/h or more over the limit on a highway?", a: "The risk is almost five times greater." },
+            { q: "How much higher is the risk of death or serious injury when colliding at 50 km/h or more over the limit on a road with a speed limit of 60 km/h or less?", a: "The risk is almost eight times greater." },
+            { q: "Name two types of aggressive driving behaviors mentioned in the text that do not explicitly involve speeding over 50 km/h.", a: "Driving a motor vehicle to prevent another vehicle from passing, and intentionally cutting off another vehicle." },
+            { q: "At what specific speed threshold does driving over the speed limit constitute aggressive driving on a road with a speed limit less than 80 km/h?", a: "Driving 40 km/h or more above the posted speed limit." },
+            { q: "What specific modification or vehicle engine attachment is explicitly prohibited while driving on a highway?", a: "A connected nitrous-oxide system." },
+            { q: "How does the text define careless driving?", a: "Driving without due care, attention, or without reasonable consideration for other persons using the highway." },
+            { q: "What is the legal blood-alcohol concentration (BAC) limit for drivers who are 21 years of age and under?", a: "They must have a BAC level of zero." },
+            { q: "What immediate roadside penalty does a driver aged 21 or under face if caught with alcohol in their system?", a: "An immediate 24-hour roadside driver-licence suspension." },
+            { q: "What legal penalties can a driver aged 21 or under face if convicted in court of driving with alcohol in their system?", a: "They could face a fine and at least a 30-day licence suspension." },
+            { q: "Who is legally mandated to report a driver's unsafe medical condition to the Ministry of Transportation?", a: "All doctors must report the names and addresses of patients aged 16 or older who have a condition that may affect their ability to drive safely." },
+            { q: "What is the minimum licence suspension period for failing to stop your vehicle for a police officer?", a: "A minimum of five years." },
+            { q: "What non-criminal driving offence will result in a mandatory licence suspension until settled?", a: "Failing to pay a traffic fine when ordered by the court." },
+            { q: "Name the three conditions that trigger an immediate 90-day Administrative Driver’s Licence Suspension (ADLS) at the roadside or police station.", a: "Registering a BAC over .08, failing/refusing to provide a fluid or breath sample, or failing/refusing to perform physical coordination tests or a drug evaluation." },
+            { q: "What blood-alcohol concentration range is designated as the \"warn range\"?", a: "A BAC of .05 to .08." },
+            { q: "What is the suspension length for a first roadside occurrence in the \"warn range,\" versus a second occurrence?", a: "Three days for a first occurrence; seven days for a second occurrence." },
+            { q: "What mandatory remedial program must a driver complete if caught in the \"warn range\" for a second time?", a: "A remedial alcohol-education program." },
+            { q: "If you hold a novice licence and violate any of your graduated-licensing conditions, how long will your licence be suspended?", a: "For 30 days from the time you surrender your licence." },
+            { q: "Name three reasons unrelated to driving offenses or medical issues why your driver's licence could be canceled.", a: "Failing a driver's re-examination, failing to pay a reinstatement fee/administrative penalty, or if a cheque for licence fees is not honored by your bank." },
+            { q: "What is the suspension period for a first-time conviction of a Criminal Code driving offence?", a: "A one-year licence suspension." },
+            { q: "For how long will a Criminal Code driving conviction remain on your Ontario driver’s record?", a: "A minimum of 10 years." },
+            { q: "What is the name of the mandatory remedial program required for all drivers convicted of impaired driving-related Criminal Code offences?", a: "The \"Back on Track\" program." },
+            { q: "What maximum court penalty can you face if caught driving while your licence is suspended for an HTA offence?", a: "Fines in the thousands of dollars, up to six months in jail, and an additional six months added to the current suspension." },
+            { q: "What is the vehicle impoundment period for a driver caught operating a vehicle under an HTA licence suspension?", a: "Seven days." },
+            { q: "How long is a vehicle impounded if the driver is caught driving while suspended for a Criminal Code offence?", a: "A minimum of 45 days." },
+            { q: "Who is legally responsible for paying the towing and storage fees of an impounded vehicle?", a: "The owner of the vehicle, regardless of whether the vehicle was borrowed or rented." },
+            { q: "Do you have to be moving the vehicle to be charged with an impaired driving offence?", a: "No; you can be charged if you are impaired behind the wheel even if you have not started to drive." },
+            { q: "What happens if you refuse to provide a breath, blood, oral fluid, or urine sample when demanded by a police officer?", a: "You will be charged under the Criminal Code of Canada." },
+            { q: "What are the maximum prison sentences for impaired driving causing bodily harm versus impaired driving causing death?", a: "Up to 14 years in prison for causing bodily harm, and imprisonment for life for causing death." },
+            { q: "Who must undergo a Ministry of Transportation driver-improvement interview as part of their remedial measures?", a: "Drivers convicted of non-drinking-and-driving-related Criminal Code offences who have no previous alcohol-related convictions." },
+            { q: "Aside from safety, what are three economic or environmental benefits of maintaining a vehicle?", a: "It can provide better gas mileage, a better resale price when sold, and help protect the environment." },
+            { q: "Who has the legal authority to examine your vehicle, its equipment, and any attached trailer at any time?", a: "A police officer or a Ministry of Transportation inspector." },
+            { q: "What enforcement action can be taken if an official finds your vehicle to be unsafe during an examination?", a: "The vehicle may be taken completely off the road until the problem is fixed." },
+            { q: "Where can a driver find detailed information on what to look for during a vehicle inspection and how to fix minor problems?", a: "In the vehicle’s owner's manual." },
+            { q: "Name five visual checks you should look for when approaching your vehicle from the outside.", a: "Fresh damage, fluid leaks underneath, under-inflated or flat tires, ajar doors/hood/trunk/fuel cap, and unsecured loads." },
+            { q: "What physical accumulations on your vehicle must you check for and remove before driving?", a: "Ice, snow, or dirt that may interfere with lighting, steering, visibility, or become a hazard to other motorists if it flies loose." },
+            { q: "What three things should you check immediately from the driver’s seat before driving?", a: "Unobstructed visibility around the entire vehicle, burned-out or dim headlamps, and that illuminated dashboard warning lights turn off after the engine starts." },
+            { q: "What two specific issues should you listen or look for while driving your vehicle?", a: "Unusual engine or exhaust noises, and squeaking or grinding noises when applying the brakes." },
+            { q: "What fluid checks and light checks should you perform before executing an extended trip?", a: "Check the windshield washer-fluid level, check that all lights work, and check the engine oil and coolant levels under the hood while the engine is cold." },
+            { q: "Besides time intervals, what metric do vehicle manufacturers use to establish regular maintenance schedules?", a: "Accumulated vehicle mileage (whichever comes first)." },
+            { q: "Name five standard services that are typically included in regular vehicle maintenance schedules.", a: "Oil and filter changes, fluid checks and changes, air and fuel filter replacement, tire rotation, and brake inspections." },
+            { q: "What are two examples of intensive mechanical servicing that may be required periodically?", a: "Engine adjustments and timing-belt replacement." },
+            { q: "Name five emergency supplies that should be carried in a vehicle for winter weather safety.", a: "A shovel, booster cables, emergency flares or warning lights, a blanket, and a towing chain." },
+            { q: "Why are faulty exhaust systems uniquely dangerous during the winter season?", a: "Drivers are more likely to drive with windows and vents closed, increasing the risk of dangerous exhaust gases trapped inside." },
+            { q: "What warning signs should prompt you to immediately have your exhaust system checked?", a: "If the exhaust sounds unusually noisy or if it rattles." },
+            { q: "According to the text, what three factors depend heavily on the type and build of your tires?", a: "Good traction, gas mileage, and overall safety." },
+            { q: "Which piece of federal legislation sets the safety standards that all road tires must meet?", a: "The Canadian Motor Vehicle Safety Act." },
+            { q: "Why are aged tires hazardous even if they have never been used or driven on?", a: "They deteriorate with age, which reduces traction, makes them prone to cracking, and can cause them to fail unexpectedly." },
+            { q: "What is the absolute maximum age a vehicle tire should reach before replacement?", a: "Tires should not be older than 10 years." },
+            { q: "At what exact tread depth measurement must regular vehicle tires be replaced?", a: "When the tread is less than 1.5 millimetres deep." },
+            { q: "Besides measuring exact depth, what visual indicator on the tire face tells you it must be replaced?", a: "When the built-in tread-wear indicators touch the road surface." },
+            { q: "What is the minimum tread depth required for the front tires of a vehicle weighing over 4,500 kilograms?", a: "The front tires must be replaced if the tread is less than three millimetres deep." },
+            { q: "Name four types of physical tire damage that dictate a tire must be discarded immediately.", a: "Bumps, bulges, knots, exposed cords, or tread and sidewall cuts deep enough to expose cords." },
+            { q: "What are the size limitations for any replacement tire installed on a vehicle?", a: "It must not be smaller than the manufacturer’s specified minimum size, and it must not be so large that it touches the vehicle or impairs safe operation." },
+            { q: "What is recommended regarding tire consistency across the four wheels of your vehicle?", a: "You should use similar tires on all four wheels." },
+            { q: "What specific configuration is recommended for maximum traction during the winter season?", a: "The vehicle should be equipped with four winter or all-weather tires sharing the same tread pattern." },
+            { q: "Where in Ontario is the legal use of studded tires permitted on vehicles?", a: "Northern Ontario." },
+            { q: "Why is extending the lifespan of tires considered an environmental benefit?", a: "Scrap tires are a serious environmental concern, and extending their life delays their disposal." },
+            { q: "Name four concrete maintenance habits that will help extend the lifespan of your tires.", a: "Maintaining the correct air pressure, inspecting tires regularly for wear, rotating tires routinely, and practicing good driving habits." },
+            { q: "If you identify a concern or deficiency during a routine self-check, who should you consider evaluating the vehicle?", a: "A qualified mechanic for professional inspection and repair." },
+            { q: "What does it mean that Ontario has compulsory automobile insurance?", a: "It means that every single vehicle registered in the province must be legally insured." },
+            { q: "What must you show proof of before you are allowed to register a vehicle or renew your registration?", a: "You must show proof that you have valid automobile insurance coverage." },
+            { q: "Which agency of the Ministry of Finance regulates insurance in the province of Ontario?", a: "The Financial Services Regulatory Authority of Ontario (FSRA)." },
+            { q: "What two items are included in an Ontario vehicle registration?", a: "Licence plates and a vehicle permit." },
+            { q: "What is meant by Ontario's \"plate-to-owner\" registration system?", a: "It means vehicle licence plates belong to and move with the vehicle owner, not with the physical vehicle itself." },
+            { q: "What physical action must you take regarding your licence plates when you sell or change your vehicle?", a: "You must physically remove your licence plates from the vehicle." },
+            { q: "What can you do with your licence plates if you do not intend to use them on another vehicle?", a: "You can return the licence plates to any ServiceOntario centre." },
+            { q: "How many days do new Ontario residents have to legally register their vehicles in the province?", a: "New residents have 30 days to register their vehicles." },
+            { q: "To which location must a new resident go to obtain an Ontario vehicle permit and licence plates?", a: "To a ServiceOntario centre." },
+            { q: "What four specific documents must a new resident bring to register a vehicle from out of province?", a: "A safety standards certificate, proof of insurance, vehicle import forms (if from another country), and the vehicle permit/ownership from where they used to live." },
+            { q: "Who is responsible for helping to put a stop to fraudsters who abuse the automobile insurance system?", a: "Ontario drivers themselves, by remaining vigilant." },
+            { q: "From what type of professionals should you exclusively purchase your auto insurance?", a: "A licensed insurance company, agent, or broker." },
+            { q: "Where can a consumer go to verify if an Ontario insurance company or insurance agent is legally licensed?", a: "The Financial Services Regulatory Authority of Ontario (FSRA) website." },
+            { q: "What is the name of the self-regulatory body responsible for licensing insurance brokers in Ontario?", a: "The Registered Insurance Brokers of Ontario (RIBO)." },
+            { q: "What evidence should you actively gather with your phone or camera immediately after an auto collision?", a: "Take photos of the collision scene." },
+            { q: "What specific information should you collect from passengers in the other vehicle(s) involved in a crash?", a: "Their names, addresses, and phone numbers." },
+            { q: "What information must you collect from the drivers involved in a collision to protect yourself against fraud?", a: "Their names, addresses, phone numbers, licence plate numbers, driver’s licence numbers, and insurance information." },
+            { q: "Why should you be suspicious of unsolicited referrals from a tow truck operator at a collision scene?", a: "They may pressure you or offer you money to use a specific body shop, lawyer, paralegal, or health-care provider, which is a warning sign of fraud." },
+            { q: "Who should you contact immediately after a collision to get legitimate information on towing and vehicle repair shops?", a: "Your own insurance company." },
+            { q: "What protective actions should you take regarding paperwork and billing following a collision?", a: "Refuse to sign any blank forms in advance of receiving services or healthcare treatments, and demand detailed, line-item repair and medical bills to review carefully." },
+            { q: "What three elements of your own vehicle should you carefully consider before attempting to tow a trailer?", a: "The vehicle's size, power, and physical condition." },
+            { q: "What proportion of reported collisions involving a towed recreational vehicle are single-vehicle accidents?", a: "Almost half of the reported collisions." },
+            { q: "What percentage of reported recreational vehicle towing collisions involve a rear-end crash?", a: "20 per cent of the collisions." },
+            { q: "In towing collisions where the driver was determined to be at fault, what percentage of drivers \"lost control\"?", a: "About 30 per cent of the drivers." },
+            { q: "Which three standard driver's licence classes allow you to legally tow a trailer weighing up to 4,600 kilograms?", a: "Class G1, G2, or G licences." },
+            { q: "What is the maximum gross trailer weight you can legally tow with a standard Class G1, G2, or G driver's licence?", a: "Up to 4,600 kilograms." },
+            { q: "What may you legally require if your trailer and its load exceed the size and weight limits specified in the Highway Traffic Act?", a: "A higher class of driver's licence or an oversize vehicle permit." },
+            { q: "What are the two phone numbers provided to contact the Ministry of Transportation’s permit office for the Oversize/Overweight Program?", a: "Local: 416-246-7166, or Toll-free: 1-800-387-7736." },
+            { q: "What towing setup is specifically defined as against the law for non-commercial vehicles in Ontario?", a: "It is against the law to tow more than one trailer behind non-commercial vehicles." },
+            { q: "How is a trailer legally classified in terms of registration, and what is required before towing it on a public road?", a: "It is considered a separate vehicle, meaning you must register it and pay a one-time registration fee at a ServiceOntario centre." },
+            { q: "What two items will you receive from ServiceOntario when you successfully register your trailer?", a: "A licence plate and a vehicle permit." },
+            { q: "Where must a trailer's licence plate be attached, and what must you carry to show a police officer upon request?", a: "Attached to the back of the trailer where it is clearly visible, and you must carry the vehicle permit (or a copy of it)." },
+            { q: "What enforcement action can a police officer legally take if your trailer is not in a safe operating condition?", a: "The officer may remove your trailer from the road until it is made safe to operate." },
+            { q: "At what exact gross weight (vehicle and load combined) must a trailer be equipped with its own independent brakes?", a: "1,360 kilograms or more." },
+            { q: "What three specific lights or lighting elements are mandatory on the rear of every trailer regardless of its width?", a: "A white licence plate light, a red tail light, and two red reflectors placed as far apart as possible." },
+            { q: "What specific clearance lights must be added to a trailer if its total width exceeds 2.05 metres?", a: "Two yellow clearance lights on each side at the front, and two red clearance lights (or reflectors) on each side at the rear, placed as far apart as possible." },
+            { q: "What structural components must a trailer have to prevent it from spraying or splashing traffic travelling behind it?", a: "Mud guards, fenders, and flaps (or a design that achieves the same result)." },
+            { q: "What equipment modification is required if the load inside your trailer completely blocks your vision to the rear?", a: "Additional mirrors that provide a clear view of the road to the rear." },
+            { q: "How many separate attachment methods must connect your trailer to your vehicle, and why is this required?", a: "Two separate ways of attaching, so that if one fails or comes loose, the trailer will remain attached to the vehicle." },
+            { q: "How must safety chains be positioned under a trailer tongue, and what safety features must the chain hooks possess?", a: "They must be crossed under the tongue to prevent it from dropping to the road if the primary hitch disconnects, and the hooks must have latches or devices to prevent accidental detachment." },
+            { q: "Under what circumstances are passengers permitted to ride inside a towed house or boat trailer?", a: "Never; you may not carry any person in any trailer when it is being towed." },
+            { q: "How should a trailer hitch-ball be installed, and what specialized equipment or adjustment is needed if the hitch pulls down the rear of your vehicle?", a: "Installed so it is level with no tilting when tightened; if it pulls down the rear, you may need a load-equalizing hitch or you can shift some of the load to the rear of the trailer." },
+            { q: "What percentage of the trailer's total weight should ideally be supported directly on the hitch?", a: "About five to 10 per cent of the trailer's total weight." },
+            { q: "What dangerous vehicle movements can occur if a trailer has poor load balance?", a: "It can cause the trailer to sway or fishtail, or cause the ball and hitch to separate." },
+            { q: "Name four safety issues that occur when a heavy or improperly placed load pulls down the rear of your vehicle.", a: "It lifts the front end (affecting steering, especially in wet/slippery conditions), affects the aim of your headlights (blinding approaching drivers), and affects mirror alignment." },
+            { q: "What five components should you routinely inspect before starting out on any trip with a trailer?", a: "The trailer hitch, wheels, tires, lights, load distribution, and load security." },
+            { q: "How should you execute a sharp right turn while towing a trailer to avoid hitting the curb?", a: "Check traffic, look in your right mirror, signal, slow down, and move ahead until your vehicle's front wheels are well ahead of the curb before turning right." },
+            { q: "Why should you avoid sudden stops when towing, and how can you adjust your driving habits to avoid them?", a: "A sudden stop can cause the trailer to jackknife, slide sideways, or cause the load to shift; avoid them by increasing your following distance and keeping out of the fast lanes." },
+            { q: "What specific steering actions must you take to back up a trailer to the right versus backing up to the left?", a: "To back up to the right, steer the vehicle to the left. To back up to the left, steer the vehicle to the right." },
+            { q: "If a disabled vehicle must be towed by another passenger car, what responsibilities must the person sitting inside the disabled vehicle fulfill?", a: "They must use warning signals or emergency flashers, and sit inside the disabled vehicle to use the brakes to keep the tow cable tight." },
+        ];
+
+        // State Variables
+        let currentIndex = 0;
+        let currentScore = 0;
+        let isFlipped = false;
+
+        // DOM Elements
+        const flashcardEl = document.getElementById('flashcard');
+        const questionEl = document.getElementById('card-question');
+        const answerEl = document.getElementById('card-answer');
+        const progressEl = document.getElementById('progress');
+        const scoreDisplayEl = document.getElementById('score-display');
+        const flipBtn = document.getElementById('flip-btn');
+        const scoreBtns = document.getElementById('score-btns');
+        
+        const studyArea = document.getElementById('study-area');
+        const endScreen = document.getElementById('end-screen');
+        const finalScoreEl = document.getElementById('final-score');
+        const totalQuestionsEl = document.getElementById('total-questions');
+        const feedbackMessageEl = document.getElementById('feedback-message');
+
+        // Initialization
+        function initCard() {
+            if (currentIndex >= flashcardData.length) {
+                showEndScreen();
+                return;
+            }
+
+            // Reset Card State
+            isFlipped = false;
+            flashcardEl.classList.remove('is-flipped');
+            flipBtn.style.display = 'block';
+            scoreBtns.style.display = 'none';
+
+            // Load Content
+            const currentCard = flashcardData[currentIndex];
+            questionEl.textContent = currentCard.q;
+            answerEl.textContent = currentCard.a;
+
+            // Update Header
+            progressEl.textContent = `Card: ${currentIndex + 1} / ${flashcardData.length}`;
+            scoreDisplayEl.textContent = `Score: ${currentScore}`;
+        }
+
+        // Interaction
+        function flipCard() {
+            if (isFlipped) return; // Prevent double flipping while answering
+            
+            isFlipped = true;
+            flashcardEl.classList.add('is-flipped');
+            
+            // Swap controls
+            flipBtn.style.display = 'none';
+            scoreBtns.style.display = 'flex';
+        }
+
+        function recordAnswer(isCorrect) {
+            if (isCorrect) {
+                currentScore++;
+            }
+            
+            currentIndex++;
+            
+            // Slight delay before next card to allow for transition
+            setTimeout(() => {
+                initCard();
+            }, 200);
+        }
+
+        // End Game Logic
+        function showEndScreen() {
+            studyArea.style.display = 'none';
+            endScreen.style.display = 'block';
+            
+            finalScoreEl.textContent = currentScore;
+            totalQuestionsEl.textContent = flashcardData.length;
+
+            const percentage = (currentScore / flashcardData.length) * 100;
+            
+            if (percentage === 100) {
+                feedbackMessageEl.textContent = "Perfect score! You're ready for the G1 test!";
+            } else if (percentage >= 80) {
+                feedbackMessageEl.textContent = "Great job! You know the rules of the road well.";
+            } else {
+                feedbackMessageEl.textContent = "Keep practicing! Review the cards to improve your memory.";
+            }
+        }
+
+        function restartSession() {
+            currentIndex = 0;
+            currentScore = 0;
+            
+            studyArea.style.display = 'block';
+            endScreen.style.display = 'none';
+            
+            // Optional: Shuffle cards here if you want randomized practice
+            // flashcardData.sort(() => Math.random() - 0.5);
+
+            initCard();
+        }
+
+        // Start the app
+        initCard();
+
+    </script>
+</body>
+</html>
